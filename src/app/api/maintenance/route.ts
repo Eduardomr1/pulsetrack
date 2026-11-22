@@ -51,6 +51,7 @@ export async function POST(request: NextRequest) {
       endTime: end,
       affectedEndpoints: Array.isArray(body.affectedEndpoints) ? body.affectedEndpoints : ['*'],
       rejectOnOverlapConflict: Boolean(body.rejectOnOverlapConflict),
+      rejectOnUncoveredDownstream: Boolean(body.rejectOnUncoveredDownstream),
     });
 
     return NextResponse.json({

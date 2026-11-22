@@ -4,10 +4,13 @@ import { DrizzleHealthCheckRepository } from './db/repositories/drizzle-health-c
 import { DrizzleIncidentRepository } from './db/repositories/drizzle-incident.repository';
 import { DrizzleAlertChannelRepository } from './db/repositories/drizzle-alert-channel.repository';
 import { DrizzleMaintenanceWindowRepository } from './db/repositories/drizzle-maintenance-window.repository';
+import { DrizzleServiceDependencyRepository } from './db/repositories/drizzle-service-dependency.repository';
 import { HttpProberEngine } from './prober/http-prober.engine';
 import { ExecuteProbeUseCase } from '../core/application/use-cases/execute-probe.use-case';
 import { RegisterEndpointUseCase } from '../core/application/use-cases/register-endpoint.use-case';
 import { ScheduleMaintenanceWindowUseCase } from '../core/application/use-cases/schedule-maintenance-window.use-case';
+import { ManageServiceTopologyUseCase } from '../core/application/use-cases/manage-service-topology.use-case';
+import { CorrelateActiveIncidentsUseCase } from '../core/application/use-cases/correlate-active-incidents.use-case';
 import { PollingScheduler } from './scheduler/polling-scheduler';
 import { AlertManagerService } from './notifiers/alert-manager.service';
 import { AlertChannel } from '../core/domain/entities/alert-channel.entity';
@@ -19,6 +22,7 @@ export const healthCheckRepository = new DrizzleHealthCheckRepository(db);
 export const incidentRepository = new DrizzleIncidentRepository(db);
 export const alertChannelRepository = new DrizzleAlertChannelRepository(db);
 export const maintenanceWindowRepository = new DrizzleMaintenanceWindowRepository(db);
+export const serviceDependencyRepository = new DrizzleServiceDependencyRepository(db);
 export const alertManagerService = new AlertManagerService(db, { cooldownSeconds: 30 });
 
 // Auto-register default channels if environment variables are configured
@@ -92,7 +96,22 @@ export const executeProbeUseCase = new ExecuteProbeUseCase(
 );
 
 export const scheduleMaintenanceWindowUseCase = new ScheduleMaintenanceWindowUseCase(
-  maintenanceWindowRepository
+  maintenanceWindowRepository,
+  endpointRepository,
+  serviceDependencyRepository
+);
+
+export const manageServiceTopologyUseCase = new ManageServiceTopologyUseCase(
+  endpointRepository,
+  serviceDependencyRepository,
+  healthCheckRepository
+);
+
+export const correlateActiveIncidentsUseCase = new CorrelateActiveIncidentsUseCase(
+  endpointRepository,
+  incidentRepository,
+  serviceDependencyRepository,
+  healthCheckRepository
 );
 
 export const registerEndpointUseCase = new RegisterEndpointUseCase(
