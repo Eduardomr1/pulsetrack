@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, or } from 'drizzle-orm';
 import { Database } from '../drizzle.client';
 import { endpointsTable, EndpointRow } from '../schema/endpoints.schema';
 import { healthChecksTable } from '../schema/health-checks.schema';
 import { incidentsTable } from '../schema/incidents.schema';
+import { serviceDependenciesTable } from '../schema/service-dependencies.schema';
 import { IEndpointRepository } from '../../../core/domain/ports/endpoint.repository';
 import { Endpoint } from '../../../core/domain/entities/endpoint.entity';
 import { UrlVo } from '../../../core/domain/value-objects/url.vo';
@@ -101,6 +102,22 @@ export class DrizzleEndpointRepository implements IEndpointRepository {
   }
 
   public async delete(id: string): Promise<void> {
+    await this.db
+      .delete(serviceDependenciesTable)
+      .where(
+        or(
+          eq(serviceDependenciesTable.sourceEndpointId, id),
+          eq(serviceDependenciesTable.targetEndpointId, id),
+          and(
+            eq(serviceDependenciesTable.fallbackEndpointId, id),
+            eq(serviceDependenciesTable.dependencyType, 'FALLBACK')
+          )
+        )
+      );
+    await this.db
+      .update(serviceDependenciesTable)
+      .set({ fallbackEndpointId: null, updatedAt: new Date() })
+      .where(eq(serviceDependenciesTable.fallbackEndpointId, id));
     await this.db.delete(healthChecksTable).where(eq(healthChecksTable.endpointId, id));
     await this.db.delete(incidentsTable).where(eq(incidentsTable.endpointId, id));
     await this.db.delete(endpointsTable).where(eq(endpointsTable.id, id));

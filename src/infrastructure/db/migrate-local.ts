@@ -118,5 +118,33 @@ export async function initDatabase(): Promise<void> {
     ON notification_logs (endpoint_id, timestamp);
   `);
 
+  await libsqlClient.execute(`
+    CREATE TABLE IF NOT EXISTS service_dependencies (
+      id TEXT PRIMARY KEY,
+      source_endpoint_id TEXT NOT NULL REFERENCES endpoints(id) ON DELETE CASCADE,
+      target_endpoint_id TEXT NOT NULL REFERENCES endpoints(id) ON DELETE CASCADE,
+      dependency_type TEXT NOT NULL DEFAULT 'HARD',
+      timeout_ms INTEGER,
+      fallback_endpoint_id TEXT REFERENCES endpoints(id) ON DELETE SET NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+
+  await libsqlClient.execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_service_dependencies_edge
+    ON service_dependencies (source_endpoint_id, target_endpoint_id);
+  `);
+
+  await libsqlClient.execute(`
+    CREATE INDEX IF NOT EXISTS idx_service_dependencies_source
+    ON service_dependencies (source_endpoint_id);
+  `);
+
+  await libsqlClient.execute(`
+    CREATE INDEX IF NOT EXISTS idx_service_dependencies_target
+    ON service_dependencies (target_endpoint_id);
+  `);
+
   console.log('[PulseTrack DB] Tablas e índices inicializados correctamente.');
 }
