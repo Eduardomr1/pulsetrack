@@ -2,9 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { MaintenanceWindow } from '../../domain/entities/maintenance-window.entity';
 import {
   DependencyEdge,
+  inferServiceCriticalityFromTags,
   ServiceNode,
 } from '../../domain/entities/service-dependency.entity';
+import { IEndpointRepository } from '../../domain/ports/endpoint.repository';
 import { IMaintenanceWindowRepository } from '../../domain/ports/maintenance-window.repository';
+import { IServiceDependencyRepository } from '../../domain/ports/service-dependency.repository';
 import {
   MaintenanceScheduleAdvisorService,
   MaintenanceScheduleAdvisory,
@@ -23,6 +26,7 @@ export interface ScheduleMaintenanceWindowCommand {
   readonly topologyNodes?: readonly ServiceNode[];
   readonly topologyEdges?: readonly DependencyEdge[];
   readonly rejectOnOverlapConflict?: boolean;
+  readonly rejectOnUncoveredDownstream?: boolean;
 }
 
 export interface ScheduleMaintenanceWindowResult {
@@ -31,11 +35,15 @@ export interface ScheduleMaintenanceWindowResult {
 }
 
 /**
- * Caso de Uso de Aplicación para validar, auditar colisiones y persistir una
- * ventana de mantenimiento programado mediante el repositorio del dominio.
+ * Caso de Uso de Aplicación para validar, auditar colisiones, evaluar radio de
+ * explosión sobre la topología persistida y persistir una ventana de mantenimiento.
  */
 export class ScheduleMaintenanceWindowUseCase {
-  constructor(private readonly maintenanceRepo: IMaintenanceWindowRepository) {}
+  constructor(
+    private readonly maintenanceRepo: IMaintenanceWindowRepository,
+    private readonly endpointRepo?: IEndpointRepository,
+    private readonly serviceDependencyRepo?: IServiceDependencyRepository
+  ) {}
 
   public async execute(
     command: ScheduleMaintenanceWindowCommand
@@ -60,6 +68,12 @@ export class ScheduleMaintenanceWindowUseCase {
       to: searchTo,
     });
 
+    const { topologyNodes, topologyEdges } = await this.resolveTopologyContext(
+      candidate,
+      command.topologyNodes,
+      command.topologyEdges
+    );
+
     const advisory = MaintenanceScheduleAdvisorService.evaluateSchedule(
       candidate,
       existingNearby,
@@ -67,8 +81,8 @@ export class ScheduleMaintenanceWindowUseCase {
         adjacentBufferMinutes: command.adjacentBufferMinutes,
         targetSloPercentage: command.targetSloPercentage,
         sloWindowDays: command.sloWindowDays,
-        topologyNodes: command.topologyNodes,
-        topologyEdges: command.topologyEdges,
+        topologyNodes,
+        topologyEdges,
       }
     );
 
@@ -82,11 +96,66 @@ export class ScheduleMaintenanceWindowUseCase {
       );
     }
 
+    if (
+      command.rejectOnUncoveredDownstream &&
+      advisory.topologyImpact.missingDownstreamServiceIds.length > 0
+    ) {
+      throw new Error(
+        `Cobertura topológica incompleta: faltan servicios dependientes críticos [${advisory.topologyImpact.missingDownstreamServiceIds.join(', ')}] en affectedEndpoints`
+      );
+    }
+
     await this.maintenanceRepo.save(candidate);
 
     return {
       window: candidate,
       advisory,
     };
+  }
+
+  private async resolveTopologyContext(
+    candidate: MaintenanceWindow,
+    explicitNodes?: readonly ServiceNode[],
+    explicitEdges?: readonly DependencyEdge[]
+  ): Promise<{
+    topologyNodes?: readonly ServiceNode[];
+    topologyEdges?: readonly DependencyEdge[];
+  }> {
+    if (explicitNodes !== undefined || explicitEdges !== undefined) {
+      return {
+        topologyNodes: explicitNodes,
+        topologyEdges: explicitEdges,
+      };
+    }
+
+    if (
+      candidate.affectedEndpoints.includes('*') ||
+      !this.endpointRepo ||
+      !this.serviceDependencyRepo
+    ) {
+      return {};
+    }
+
+    const [endpoints, dependencies] = await Promise.all([
+      this.endpointRepo.findAll(),
+      this.serviceDependencyRepo.findAll(),
+    ]);
+
+    if (endpoints.length === 0 || dependencies.length === 0) {
+      return {};
+    }
+
+    const topologyNodes: ServiceNode[] = endpoints.map((ep) => ({
+      id: ep.id,
+      name: ep.name,
+      tier: inferServiceCriticalityFromTags(ep.tags),
+      baseAvailabilityPercentage: 99.9,
+      isHealthy: ep.isActive,
+      tags: [...ep.tags],
+    }));
+
+    const topologyEdges: DependencyEdge[] = dependencies.map((dep) => dep.toEdge());
+
+    return { topologyNodes, topologyEdges };
   }
 }

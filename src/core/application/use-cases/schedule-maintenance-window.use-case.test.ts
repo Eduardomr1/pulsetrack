@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { Endpoint } from '../../domain/entities/endpoint.entity';
 import { MaintenanceWindow } from '../../domain/entities/maintenance-window.entity';
+import { ServiceDependency } from '../../domain/entities/service-dependency.entity';
+import { IEndpointRepository } from '../../domain/ports/endpoint.repository';
 import {
   IMaintenanceWindowRepository,
   MaintenanceWindowRangeQuery,
 } from '../../domain/ports/maintenance-window.repository';
+import { IServiceDependencyRepository } from '../../domain/ports/service-dependency.repository';
+import { HttpMethodVo } from '../../domain/value-objects/http-method.vo';
+import { UrlVo } from '../../domain/value-objects/url.vo';
 import { ScheduleMaintenanceWindowUseCase } from './schedule-maintenance-window.use-case';
 
 class InMemoryMaintenanceRepo implements IMaintenanceWindowRepository {
@@ -109,5 +115,88 @@ describe('ScheduleMaintenanceWindowUseCase', () => {
     expect(repo.store).toHaveLength(2);
     expect(result.advisory.hasBlockingOverlap).toBe(true);
     expect(result.advisory.conflicts[0]?.overlapMinutes).toBe(15);
+  });
+
+  it('carga automáticamente la topología persistida para alertar o bloquear dependencias downstream omitidas', async () => {
+    const repo = new InMemoryMaintenanceRepo();
+    const makeEp = (id: string, name: string, tags: string[]) =>
+      new Endpoint({
+        id,
+        name,
+        url: new UrlVo(`https://${id}.internal/health`),
+        method: new HttpMethodVo('GET'),
+        intervalSeconds: 30,
+        timeoutMs: 5000,
+        expectedStatusCodes: [200],
+        assertions: [],
+        isActive: true,
+        tags,
+        createdAt: new Date('2026-11-22T00:00:00Z'),
+        updatedAt: new Date('2026-11-22T00:00:00Z'),
+      });
+
+    const endpointRepo: IEndpointRepository = {
+      findById: async () => null,
+      findAll: async () => [
+        makeEp('ep-db', 'Primary DB', ['database']),
+        makeEp('ep-auth', 'Auth API', ['auth', 'tier-0']),
+        makeEp('ep-gw', 'API Gateway', ['tier-0']),
+      ],
+      findAllActive: async () => [],
+      save: async () => {},
+      update: async () => {},
+      delete: async () => {},
+    };
+
+    const dependencyRepo: IServiceDependencyRepository = {
+      findById: async () => null,
+      findAll: async () => [
+        new ServiceDependency({
+          id: 'dep-auth-db',
+          sourceServiceId: 'ep-auth',
+          targetServiceId: 'ep-db',
+          type: 'HARD',
+        }),
+        new ServiceDependency({
+          id: 'dep-gw-auth',
+          sourceServiceId: 'ep-gw',
+          targetServiceId: 'ep-auth',
+          type: 'HARD',
+        }),
+      ],
+      findBySourceServiceId: async () => [],
+      findByTargetServiceId: async () => [],
+      findEdge: async () => null,
+      save: async () => {},
+      delete: async () => {},
+    };
+
+    const useCase = new ScheduleMaintenanceWindowUseCase(repo, endpointRepo, dependencyRepo);
+
+    // Con rejectOnUncoveredDownstream=true debe bloquear la ventana incompleta
+    await expect(
+      useCase.execute({
+        title: 'Reindexado Primary DB',
+        startTime: new Date('2026-11-22T03:00:00Z'),
+        endTime: new Date('2026-11-22T03:20:00Z'),
+        affectedEndpoints: ['ep-db'],
+        rejectOnUncoveredDownstream: true,
+      })
+    ).rejects.toThrow(/Cobertura topológica incompleta/);
+    expect(repo.store).toHaveLength(0);
+
+    // Sin bloqueo estricto, persiste pero advierte los downstream faltantes y eleva riesgo a CRITICAL
+    const result = await useCase.execute({
+      title: 'Reindexado Primary DB',
+      startTime: new Date('2026-11-22T03:00:00Z'),
+      endTime: new Date('2026-11-22T03:20:00Z'),
+      affectedEndpoints: ['ep-db'],
+    });
+
+    expect(repo.store).toHaveLength(1);
+    expect(result.advisory.riskLevel).toBe('CRITICAL');
+    expect(result.advisory.topologyImpact.missingDownstreamServiceIds).toEqual(
+      expect.arrayContaining(['ep-auth', 'ep-gw'])
+    );
   });
 });
