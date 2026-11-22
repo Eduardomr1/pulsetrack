@@ -3,7 +3,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black.svg?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![Drizzle ORM](https://img.shields.io/badge/Drizzle_ORM-SQLite-orange.svg?logo=sqlite&logoColor=white)](https://orm.drizzle.team/)
-[![Vitest](https://img.shields.io/badge/Vitest-131_tests_passed-green.svg?logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-155_tests_passed-green.svg?logo=vitest&logoColor=white)](https://vitest.dev/)
 [![Playwright](https://img.shields.io/badge/Playwright-E2E_%26_A11y-45ba4b.svg?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![WCAG 2.1 AA](https://img.shields.io/badge/A11y-WCAG_2.1_AA_Compliant-blueviolet.svg)](https://www.w3.org/WAI/WCAG21/quickref/)
 
@@ -17,22 +17,22 @@ El sistema implementa una separación estricta de responsabilidades entre Domini
 
 ```mermaid
 graph TD
-    subgraph Presentation ["Capas Externas: Presentation & UI"]
+    subgraph Presentation ["Capas Externas: Presentation & API"]
         UI[Next.js 15 App Router & Dashboard]
         Components[Badges Animados & Latency Sparklines SVG]
-        SSE[Server-Sent Events /api/sse/pulse]
+        API[REST API /api/topology, /api/incidents/correlate, /api/maintenance & SSE]
     end
 
     subgraph UseCases ["Casos de Uso (Application)"]
-        ProbeUseCase[ExecuteProbeUseCase]
-        IncidentUseCase[ManageIncidentsUseCase]
-        AlertUseCase[DispatchNotificationsUseCase]
+        ProbeUseCase[ExecuteProbeUseCase & ScheduleMaintenanceWindowUseCase]
+        TopologyUseCase[ManageServiceTopologyUseCase & CorrelateActiveIncidentsUseCase]
+        ReliabilityUseCase[AnalyzeEndpointReliability & EvaluateEndpointSloBurn]
     end
 
     subgraph Domain ["Núcleo de Dominio (Domain Core)"]
-        Entities[Endpoint, HealthCheck, Incident, AlertChannel]
-        VO[HealthStatus, URL, LatencyBreakdown, Assertion]
-        DomainPorts[IEndpointRepository, IProberEngine, INotifierPort]
+        Entities[Endpoint, HealthCheck, Incident, ServiceDependency, MaintenanceWindow]
+        Services[TopologyService, IncidentCorrelationService, MaintenanceAdvisor, SLO]
+        DomainPorts[IEndpointRepository, IServiceDependencyRepository, IProberEngine, INotifierPort]
     end
 
     subgraph Infrastructure ["Infraestructura & Adaptadores"]
@@ -42,7 +42,7 @@ graph TD
     end
 
     UI --> UseCases
-    SSE --> UseCases
+    API --> UseCases
     UseCases --> Domain
     Infrastructure -.->|Implementa Ports| Domain
     UseCases --> Infrastructure
@@ -89,9 +89,10 @@ PulseTrack incorpora capacidades avanzadas de ingeniería de confiabilidad de si
 - **Multi-Window Multi-Burn-Rate SLO Engine:** Evaluación simultánea de ventanas cortas (alerta rápida ante degradaciones severas) y ventanas largas (detección proactiva de fuga gradual de error budget).
 - **Incident Coalescence & Anti-Flapping Hysteresis:** Fusión de micro-cortes intermitentes y supresión de alertas en cascada durante ventanas de flapping.
 - **Maintenance Windows & Probe Suppression:** Exclusión precisa de degradaciones programadas en los cálculos de disponibilidad, MTTD y MTTR, junto con supresión automática de creación/escalamiento de incidentes y alertas en `ExecuteProbeUseCase` durante ventanas activas respaldada por `DrizzleMaintenanceWindowRepository`.
-- **Maintenance Schedule Advisor:** Auditoría previa de colisiones temporales (`DIRECT_OVERLAP`, `WILDCARD_OVERLAP`, `ADJACENT_WINDOW`), evaluación de cobertura sobre el grafo de dependencias downstream (`ServiceDependencyTopologyService`) y estimación de Error Budget mensual protegido.
+- **Maintenance Schedule Advisor:** Auditoría previa de colisiones temporales (`DIRECT_OVERLAP`, `WILDCARD_OVERLAP`, `ADJACENT_WINDOW`), carga automática de la topología persistida en `ScheduleMaintenanceWindowUseCase` para detectar servicios dependientes downstream omitidos (con bloqueo opcional `rejectOnUncoveredDownstream`) y estimación de Error Budget mensual protegido.
 - **Automated SRE Postmortem Generator:** Exportación estructurada de postmortems con análisis de causa raíz, cronología de eventos y evaluación de crédito de servicio SLA.
-- **Service Dependency Topology & Blast Radius Engine:** Modelado de grafos acíclicos dirigidos (DAG) de dependencias (Tier 0, 1 y 2), cálculo de disponibilidad compuesta serial vs. redundante con fallbacks, detección de ciclos y puntos únicos de falla (SPOF), y simulación de fallas en cascada con recomendaciones automatizadas de remediación SRE.
+- **Persistent Service Dependency Topology & Live Blast Radius (`/api/topology`):** Persistencia relacional del DAG de dependencias (`service_dependencies` vía `DrizzleServiceDependencyRepository`), validación anti-ciclos previa al guardado (`ManageServiceTopologyUseCase`), cálculo de disponibilidad compuesta serial vs. redundante con fallbacks, detección de puntos únicos de falla (SPOF) y simulación de Blast Radius sobre salud en vivo (`GET /api/topology?simulateFailure=<endpointId>`).
+- **Topology-Aware Incident Root-Cause Correlation (`/api/incidents/correlate`):** Motor `IncidentCorrelationService` y caso de uso `CorrelateActiveIncidentsUseCase` que cruzan incidentes concurrentes contra el grafo persistido para separar causas raíz upstream de síntomas en cascada (`HARD_CASCADE`, `DEGRADED_FALLBACK`, `SOFT_DEGRADATION`), con tolerancia a jitter de sondeo, puntuación de confianza causal y cuantificación de reducción de ruido de alertas.
 
 ---
 
@@ -134,12 +135,13 @@ npm run dev
 
 | Capa | Archivos / Módulos | Tests | Estado |
 |---|---|---|---|
-| **Domain & SRE Services** | `Endpoint`, `MaintenanceScheduleAdvisorService`, `TopologyService`, `SLO`, `Latency` | 50 | ✅ 100% |
-| **Application Use Cases** | `ExecuteProbeUseCase`, `ScheduleMaintenanceWindowUseCase`, `BlastRadius`, `Reliability` | 15 | ✅ 100% |
-| **Infrastructure & DB** | `DrizzleMaintenanceWindowRepository`, `HttpProberEngine`, `retry.util` | 21 | ✅ 100% |
+| **Domain & SRE Services** | `Endpoint`, `ServiceDependency`, `IncidentCorrelationService`, `MaintenanceScheduleAdvisorService`, `TopologyService`, `SLO`, `Latency` | 57 | ✅ 100% |
+| **Application Use Cases** | `ExecuteProbeUseCase`, `ManageServiceTopologyUseCase`, `CorrelateActiveIncidentsUseCase`, `ScheduleMaintenanceWindowUseCase`, `BlastRadius`, `Reliability` | 22 | ✅ 100% |
+| **Infrastructure & DB** | `DrizzleServiceDependencyRepository`, `DrizzleMaintenanceWindowRepository`, `HttpProberEngine`, `retry.util` | 24 | ✅ 100% |
+| **API Routes (Integration)** | `/api/topology`, `/api/incidents/correlate` | 4 | ✅ 100% |
 | **View Models** | `register-endpoint-validation`, `sparkline-math`, `status-presentation` | 37 | ✅ 100% |
 | **UI Components** | `<StatusBadge />`, `<LatencySparkline />`, `<ServiceStatusCard />`, `<RegisterEndpointModal />` | 11 | ✅ 100% |
-| **Total** | **PulseTrack Test Suite** | **131 Tests (19 Suites)** | **✅ 100% Verde** |
+| **Total** | **PulseTrack Test Suite** | **155 Tests (26 Suites)** | **✅ 100% Verde** |
 
 ---
 
