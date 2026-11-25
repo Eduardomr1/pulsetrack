@@ -3,7 +3,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black.svg?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![Drizzle ORM](https://img.shields.io/badge/Drizzle_ORM-SQLite-orange.svg?logo=sqlite&logoColor=white)](https://orm.drizzle.team/)
-[![Vitest](https://img.shields.io/badge/Vitest-178_tests_passed-green.svg?logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-189_tests_passed-green.svg?logo=vitest&logoColor=white)](https://vitest.dev/)
 [![Playwright](https://img.shields.io/badge/Playwright-E2E_%26_A11y-45ba4b.svg?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![WCAG 2.1 AA](https://img.shields.io/badge/A11y-WCAG_2.1_AA_Compliant-blueviolet.svg)](https://www.w3.org/WAI/WCAG21/quickref/)
 
@@ -20,18 +20,18 @@ graph TD
     subgraph Presentation ["Capas Externas: Presentation & API"]
         UI[Next.js 15 App Router & Dashboard]
         Components[Badges Animados & Latency Sparklines SVG]
-        API[REST API /api/topology, /api/incidents/correlate, /api/endpoints/:id/multi-region, /api/maintenance & SSE]
+        API[REST API /api/topology, /api/incidents/correlate, /api/endpoints/:id/multi-region, /api/endpoints/:id/sla-report, /api/maintenance & SSE]
     end
 
     subgraph UseCases ["Casos de Uso (Application)"]
         ProbeUseCase[ExecuteProbeUseCase & ScheduleMaintenanceWindowUseCase]
         TopologyUseCase[ManageServiceTopologyUseCase & CorrelateActiveIncidentsUseCase]
-        ReliabilityUseCase[AnalyzeEndpointReliability & EvaluateEndpointSloBurn]
+        ReliabilityUseCase[AnalyzeEndpointReliability, EvaluateEndpointSloBurn & GenerateSlaScorecard]
     end
 
     subgraph Domain ["Núcleo de Dominio (Domain Core)"]
         Entities[Endpoint, HealthCheck, Incident, ServiceDependency, MaintenanceWindow]
-        Services[TopologyService, IncidentCorrelationService, MultiRegionQuorum, CircuitBreakerService, MaintenanceAdvisor, SLO]
+        Services[TopologyService, IncidentCorrelationService, MultiRegionQuorum, CircuitBreakerService, SlaExecutiveReport, MaintenanceAdvisor, SLO]
         DomainPorts[IEndpointRepository, IServiceDependencyRepository, IProberEngine, INotifierPort]
     end
 
@@ -95,6 +95,7 @@ PulseTrack incorpora capacidades avanzadas de ingeniería de confiabilidad de si
 - **Topology-Aware Incident Root-Cause Correlation (`/api/incidents/correlate`):** Motor `IncidentCorrelationService` y caso de uso `CorrelateActiveIncidentsUseCase` que cruzan incidentes concurrentes contra el grafo persistido para separar causas raíz upstream de síntomas en cascada (`HARD_CASCADE`, `DEGRADED_FALLBACK`, `SOFT_DEGRADATION`), con tolerancia a jitter de sondeo, puntuación de confianza causal y cuantificación de reducción de ruido de alertas.
 - **Multi-Region Quorum Consensus & Geographic Drift (`/api/endpoints/[id]/multi-region`):** Motor `MultiRegionQuorumService` que evalúa snapshots regionales (`OPERATIONAL`, `DEGRADED`, `DOWN`) mediante quorum configurable (`quorumRatio`, por defecto `0.6`) para distinguir caídas globales reales (`GLOBAL_OUTAGE`, `GLOBAL_DEGRADATION`) de fallos aislados de POP/ISP (`REGIONAL_PARTIAL_OUTAGE` o degradación localizada), suprimiendo falsas alarmas de una sola región hacia guardia SRE global; identifica el POP edge más saludable (`healthiestEdgePop`), regiones degradadas, ratio de dispersión de latencia (`maxLatencyMs / minLatencyMs`) y outliers geográficos robustos por MAD, enriqueciendo `/api/endpoints/[id]/multi-region` con `quorumAnalysis` retrocompatible.
 - **Stateful SRE Circuit Breaker Advisor:** Motor `EndpointCircuitBreakerService` (`CLOSED | OPEN | HALF_OPEN`) que evalúa rachas de fallos consecutivos, picos acelerados de consumo de Error Budget (`burnRate`) y brechas sostenidas de latencia `p95` con ventanas de enfriamiento dedicadas, suprime disparos durante mantenimientos activos y valida la restauración gradual mediante ratio mínimo de sondas canary en `HALF_OPEN`.
+- **Executive Monthly SLA Compliance Certificates (`/api/endpoints/[id]/sla-report`):** Motor `SlaExecutiveReportService` y caso de uso `GenerateSlaScorecardUseCase` que componen `IncidentReliabilityService` y `LatencyAnalyticsService` sobre repositorios persistidos para emitir certificados mensuales SLA con uptime ajustado excluyendo mantenimiento, KPIs MTTD/MTTA/MTTR/MTBF, tiering de Apdex y `p95`, cálculo escalonado de créditos contractuales (10% / 25% / 50% o personalizados) y exportación ejecutiva en JSON/Markdown (`GET /api/endpoints/[id]/sla-report?format=markdown`).
 
 ---
 
@@ -137,13 +138,13 @@ npm run dev
 
 | Capa | Archivos / Módulos | Tests | Estado |
 |---|---|---|---|
-| **Domain & SRE Services** | `Endpoint`, `ServiceDependency`, `EndpointCircuitBreakerService`, `IncidentCorrelationService`, `MultiRegionQuorumService`, `MaintenanceScheduleAdvisorService`, `TopologyService`, `SLO`, `Latency` | 77 | ✅ 100% |
-| **Application Use Cases** | `ExecuteProbeUseCase`, `ManageServiceTopologyUseCase`, `CorrelateActiveIncidentsUseCase`, `ScheduleMaintenanceWindowUseCase`, `BlastRadius`, `Reliability` | 22 | ✅ 100% |
+| **Domain & SRE Services** | `Endpoint`, `ServiceDependency`, `EndpointCircuitBreakerService`, `SlaExecutiveReportService`, `IncidentCorrelationService`, `MultiRegionQuorumService`, `MaintenanceScheduleAdvisorService`, `TopologyService`, `SLO`, `Latency` | 82 | ✅ 100% |
+| **Application Use Cases** | `ExecuteProbeUseCase`, `GenerateSlaScorecardUseCase`, `ManageServiceTopologyUseCase`, `CorrelateActiveIncidentsUseCase`, `ScheduleMaintenanceWindowUseCase`, `BlastRadius`, `Reliability` | 25 | ✅ 100% |
 | **Infrastructure & DB** | `DrizzleServiceDependencyRepository`, `DrizzleMaintenanceWindowRepository`, `HttpProberEngine`, `retry.util` | 24 | ✅ 100% |
-| **API Routes (Integration)** | `/api/topology`, `/api/incidents/correlate`, `/api/endpoints/[id]/multi-region` | 7 | ✅ 100% |
+| **API Routes (Integration)** | `/api/topology`, `/api/incidents/correlate`, `/api/endpoints/[id]/multi-region`, `/api/endpoints/[id]/sla-report` | 10 | ✅ 100% |
 | **View Models** | `register-endpoint-validation`, `sparkline-math`, `status-presentation` | 37 | ✅ 100% |
 | **UI Components** | `<StatusBadge />`, `<LatencySparkline />`, `<ServiceStatusCard />`, `<RegisterEndpointModal />` | 11 | ✅ 100% |
-| **Total** | **PulseTrack Test Suite** | **178 Tests (29 Suites)** | **✅ 100% Verde** |
+| **Total** | **PulseTrack Test Suite** | **189 Tests (32 Suites)** | **✅ 100% Verde** |
 
 ---
 
