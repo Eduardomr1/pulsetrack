@@ -12,6 +12,8 @@ import { ScheduleMaintenanceWindowUseCase } from '../core/application/use-cases/
 import { ManageServiceTopologyUseCase } from '../core/application/use-cases/manage-service-topology.use-case';
 import { CorrelateActiveIncidentsUseCase } from '../core/application/use-cases/correlate-active-incidents.use-case';
 import { GenerateSlaScorecardUseCase } from '../core/application/use-cases/generate-sla-scorecard.use-case';
+import { EvaluateEscalationPolicyUseCase } from '../core/application/use-cases/evaluate-escalation-policy.use-case';
+import { EscalationPolicyService } from '../core/domain/services/escalation-policy.service';
 import { PollingScheduler } from './scheduler/polling-scheduler';
 import { AlertManagerService } from './notifiers/alert-manager.service';
 import { AlertChannel } from '../core/domain/entities/alert-channel.entity';
@@ -119,6 +121,19 @@ export const generateSlaScorecardUseCase = new GenerateSlaScorecardUseCase(
   endpointRepository,
   incidentRepository,
   maintenanceWindowRepository,
+  healthCheckRepository
+);
+
+export const escalationPolicyService = new EscalationPolicyService();
+
+export const evaluateEscalationPolicyUseCase = new EvaluateEscalationPolicyUseCase(
+  incidentRepository,
+  endpointRepository,
+  maintenanceWindowRepository,
+  alertChannelRepository,
+  escalationPolicyService,
+  undefined,
+  alertManagerService,
   healthCheckRepository
 );
 
