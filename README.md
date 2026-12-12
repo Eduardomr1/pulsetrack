@@ -3,7 +3,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black.svg?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![Drizzle ORM](https://img.shields.io/badge/Drizzle_ORM-SQLite-orange.svg?logo=sqlite&logoColor=white)](https://orm.drizzle.team/)
-[![Vitest](https://img.shields.io/badge/Vitest-210_tests_passed-green.svg?logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-235_tests_passed-green.svg?logo=vitest&logoColor=white)](https://vitest.dev/)
 [![Playwright](https://img.shields.io/badge/Playwright-E2E_%26_A11y-45ba4b.svg?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![WCAG 2.1 AA](https://img.shields.io/badge/A11y-WCAG_2.1_AA_Compliant-blueviolet.svg)](https://www.w3.org/WAI/WCAG21/quickref/)
 
@@ -20,18 +20,18 @@ graph TD
     subgraph Presentation ["Outer Layers: Presentation & API"]
         UI[Next.js 15 App Router & Dashboard]
         Components[Animated Badges & SVG Latency Sparklines]
-        API[REST API /api/topology, /api/incidents/correlate, /api/endpoints/:id/multi-region, /api/endpoints/:id/sla-report, /api/maintenance & SSE]
+        API[REST API /api/topology, /api/incidents/correlate, /api/endpoints/:id/multi-region, /api/endpoints/:id/sla-report, /api/endpoints/:id/anomalies, /api/maintenance & SSE]
     end
 
     subgraph UseCases ["Use Cases (Application)"]
         ProbeUseCase[ExecuteProbeUseCase & ScheduleMaintenanceWindowUseCase]
         TopologyUseCase[ManageServiceTopologyUseCase & CorrelateActiveIncidentsUseCase]
-        ReliabilityUseCase[AnalyzeEndpointReliability, EvaluateEndpointSloBurn, GenerateSlaScorecard & EvaluateEscalationPolicy]
+        ReliabilityUseCase[AnalyzeEndpointReliability, EvaluateEndpointSloBurn, GenerateSlaScorecard, DetectLatencyAnomalies & EvaluateEscalationPolicy]
     end
 
     subgraph Domain ["Domain Core"]
         Entities[Endpoint, HealthCheck, Incident, ServiceDependency, MaintenanceWindow]
-        Services[TopologyService, IncidentCorrelationService, EscalationPolicyService, MultiRegionQuorum, CircuitBreakerService, SlaExecutiveReport, MaintenanceAdvisor, SLO]
+        Services[TopologyService, IncidentCorrelationService, EscalationPolicyService, MultiRegionQuorum, CircuitBreakerService, SlaExecutiveReport, LatencyAnomalyService, MaintenanceAdvisor, SLO]
         DomainPorts[IEndpointRepository, IServiceDependencyRepository, IProberEngine, INotifierPort]
     end
 
@@ -97,6 +97,7 @@ PulseTrack incorporates advanced Site Reliability Engineering (SRE) capabilities
 - **Stateful SRE Circuit Breaker Advisor:** `EndpointCircuitBreakerService` (`CLOSED | OPEN | HALF_OPEN`) evaluates consecutive failure streaks, accelerated Error Budget `burnRate` spikes, and sustained `p95` latency breaches with dedicated cooldown windows, suppresses trips during active maintenance, and validates gradual recovery via minimum canary probe ratios in `HALF_OPEN`.
 - **Executive Monthly SLA Compliance Certificates (`/api/endpoints/[id]/sla-report`):** `SlaExecutiveReportService` and `GenerateSlaScorecardUseCase` compose `IncidentReliabilityService` and `LatencyAnalyticsService` over persisted repositories to issue monthly SLA certificates with maintenance-adjusted uptime, MTTD/MTTA/MTTR/MTBF KPIs, Apdex and `p95` tiering, tiered contractual credit calculation (10% / 25% / 50% or custom), and executive JSON/Markdown export (`GET /api/endpoints/[id]/sla-report?format=markdown`).
 - **On-Call Escalation & Alert Routing Policy Engine:** `EscalationPolicyService` and `EvaluateEscalationPolicyUseCase` (`evaluateActiveFleet` and per-incident/endpoint evaluation) with multi-tier escalation ladders, `ackTimeoutMinutes` progression, IANA timezone & DST-aware on-call rotations (`DAILY`, `WEEKLY`, `CUSTOM_HOURS`, and *follow-the-sun* windows), `quietHours` evaluation with *break-glass* override on `CRITICAL` severity, deferral (`DEFER_TO_NEXT_TIER`) or async downgrade (`DOWNGRADE_TO_ASYNC`), ACK/maintenance/cooldown suppression, and a deterministic `auditTrail`.
+- **Latency Anomaly & Regression Detector (`/api/endpoints/[id]/anomalies`):** `LatencyAnomalyService` and `DetectLatencyAnomaliesUseCase` evaluate probe time-series using EWMA smoothing (`ewmaAlpha`, trend classification, sustained-shift verification), robust Modified Z-Score (MAD with zero-MAD self-masking protection) and Tukey IQR fence outlier detection with dominant socket-phase attribution, `p95`/`p99` tail regression against historical baseline windows (automatic ratio split, `baselineSplitTimestamp`, or explicit `baselineFrom`/`baselineTo` ranges), optional `sloTargetP95Ms` breach tracking, and multi-signal `degradationSeverity` (`NONE`–`CRITICAL`) + `confidenceScore` (`0–100`).
 
 ---
 
@@ -139,13 +140,13 @@ npm run dev
 
 | Layer | Files / Modules | Tests | Status |
 |---|---|---|---|
-| **Domain & SRE Services** | `Endpoint`, `ServiceDependency`, `EscalationPolicyService`, `EndpointCircuitBreakerService`, `SlaExecutiveReportService`, `IncidentCorrelationService`, `MultiRegionQuorumService`, `MaintenanceScheduleAdvisorService`, `TopologyService`, `SLO`, `Latency` | 99 | ✅ 100% |
-| **Application Use Cases** | `ExecuteProbeUseCase`, `EvaluateEscalationPolicyUseCase`, `GenerateSlaScorecardUseCase`, `ManageServiceTopologyUseCase`, `CorrelateActiveIncidentsUseCase`, `ScheduleMaintenanceWindowUseCase`, `BlastRadius`, `Reliability` | 29 | ✅ 100% |
+| **Domain & SRE Services** | `Endpoint`, `ServiceDependency`, `EscalationPolicyService`, `EndpointCircuitBreakerService`, `SlaExecutiveReportService`, `LatencyAnomalyService`, `IncidentCorrelationService`, `MultiRegionQuorumService`, `MaintenanceScheduleAdvisorService`, `TopologyService`, `SLO`, `Latency` | 116 | ✅ 100% |
+| **Application Use Cases** | `ExecuteProbeUseCase`, `DetectLatencyAnomaliesUseCase`, `EvaluateEscalationPolicyUseCase`, `GenerateSlaScorecardUseCase`, `ManageServiceTopologyUseCase`, `CorrelateActiveIncidentsUseCase`, `ScheduleMaintenanceWindowUseCase`, `BlastRadius`, `Reliability` | 33 | ✅ 100% |
 | **Infrastructure & DB** | `DrizzleServiceDependencyRepository`, `DrizzleMaintenanceWindowRepository`, `HttpProberEngine`, `retry.util` | 24 | ✅ 100% |
-| **API Routes (Integration)** | `/api/topology`, `/api/incidents/correlate`, `/api/endpoints/[id]/multi-region`, `/api/endpoints/[id]/sla-report` | 10 | ✅ 100% |
+| **API Routes (Integration)** | `/api/topology`, `/api/incidents/correlate`, `/api/endpoints/[id]/multi-region`, `/api/endpoints/[id]/sla-report`, `/api/endpoints/[id]/anomalies` | 14 | ✅ 100% |
 | **View Models** | `register-endpoint-validation`, `sparkline-math`, `status-presentation` | 37 | ✅ 100% |
 | **UI Components** | `<StatusBadge />`, `<LatencySparkline />`, `<ServiceStatusCard />`, `<RegisterEndpointModal />` | 11 | ✅ 100% |
-| **Total** | **PulseTrack Test Suite** | **210 Tests (34 Suites)** | **✅ 100% Passing** |
+| **Total** | **PulseTrack Test Suite** | **235 Tests (37 Suites)** | **✅ 100% Passing** |
 
 ---
 
