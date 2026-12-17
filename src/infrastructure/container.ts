@@ -14,8 +14,10 @@ import { CorrelateActiveIncidentsUseCase } from '../core/application/use-cases/c
 import { GenerateSlaScorecardUseCase } from '../core/application/use-cases/generate-sla-scorecard.use-case';
 import { EvaluateEscalationPolicyUseCase } from '../core/application/use-cases/evaluate-escalation-policy.use-case';
 import { DetectLatencyAnomaliesUseCase } from '../core/application/use-cases/detect-latency-anomalies.use-case';
+import { EvaluateCanaryReleaseUseCase } from '../core/application/use-cases/evaluate-canary-release.use-case';
 import { EscalationPolicyService } from '../core/domain/services/escalation-policy.service';
 import { LatencyAnomalyService } from '../core/domain/services/latency-anomaly.service';
+import { CanaryReleaseGateService } from '../core/domain/services/canary-release-gate.service';
 import { PollingScheduler } from './scheduler/polling-scheduler';
 import { AlertManagerService } from './notifiers/alert-manager.service';
 import { AlertChannel } from '../core/domain/entities/alert-channel.entity';
@@ -145,6 +147,16 @@ export const detectLatencyAnomaliesUseCase = new DetectLatencyAnomaliesUseCase(
   endpointRepository,
   healthCheckRepository,
   latencyAnomalyService
+);
+
+export const canaryReleaseGateService = new CanaryReleaseGateService();
+
+export const evaluateCanaryReleaseUseCase = new EvaluateCanaryReleaseUseCase(
+  endpointRepository,
+  healthCheckRepository,
+  incidentRepository,
+  maintenanceWindowRepository,
+  canaryReleaseGateService
 );
 
 export const registerEndpointUseCase = new RegisterEndpointUseCase(
