@@ -15,9 +15,11 @@ import { GenerateSlaScorecardUseCase } from '../core/application/use-cases/gener
 import { EvaluateEscalationPolicyUseCase } from '../core/application/use-cases/evaluate-escalation-policy.use-case';
 import { DetectLatencyAnomaliesUseCase } from '../core/application/use-cases/detect-latency-anomalies.use-case';
 import { EvaluateCanaryReleaseUseCase } from '../core/application/use-cases/evaluate-canary-release.use-case';
+import { ForecastEndpointCapacityUseCase } from '../core/application/use-cases/forecast-endpoint-capacity.use-case';
 import { EscalationPolicyService } from '../core/domain/services/escalation-policy.service';
 import { LatencyAnomalyService } from '../core/domain/services/latency-anomaly.service';
 import { CanaryReleaseGateService } from '../core/domain/services/canary-release-gate.service';
+import { CapacityForecastService } from '../core/domain/services/capacity-forecast.service';
 import { PollingScheduler } from './scheduler/polling-scheduler';
 import { AlertManagerService } from './notifiers/alert-manager.service';
 import { AlertChannel } from '../core/domain/entities/alert-channel.entity';
@@ -157,6 +159,14 @@ export const evaluateCanaryReleaseUseCase = new EvaluateCanaryReleaseUseCase(
   incidentRepository,
   maintenanceWindowRepository,
   canaryReleaseGateService
+);
+
+export const capacityForecastService = new CapacityForecastService();
+
+export const forecastEndpointCapacityUseCase = new ForecastEndpointCapacityUseCase(
+  endpointRepository,
+  healthCheckRepository,
+  capacityForecastService
 );
 
 export const registerEndpointUseCase = new RegisterEndpointUseCase(
