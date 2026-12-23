@@ -16,10 +16,12 @@ import { EvaluateEscalationPolicyUseCase } from '../core/application/use-cases/e
 import { DetectLatencyAnomaliesUseCase } from '../core/application/use-cases/detect-latency-anomalies.use-case';
 import { EvaluateCanaryReleaseUseCase } from '../core/application/use-cases/evaluate-canary-release.use-case';
 import { ForecastEndpointCapacityUseCase } from '../core/application/use-cases/forecast-endpoint-capacity.use-case';
+import { AnalyzeAlertFatigueUseCase } from '../core/application/use-cases/analyze-alert-fatigue.use-case';
 import { EscalationPolicyService } from '../core/domain/services/escalation-policy.service';
 import { LatencyAnomalyService } from '../core/domain/services/latency-anomaly.service';
 import { CanaryReleaseGateService } from '../core/domain/services/canary-release-gate.service';
 import { CapacityForecastService } from '../core/domain/services/capacity-forecast.service';
+import { AlertFatigueService } from '../core/domain/services/alert-fatigue.service';
 import { PollingScheduler } from './scheduler/polling-scheduler';
 import { AlertManagerService } from './notifiers/alert-manager.service';
 import { AlertChannel } from '../core/domain/entities/alert-channel.entity';
@@ -167,6 +169,15 @@ export const forecastEndpointCapacityUseCase = new ForecastEndpointCapacityUseCa
   endpointRepository,
   healthCheckRepository,
   capacityForecastService
+);
+
+export const alertFatigueService = new AlertFatigueService();
+
+export const analyzeAlertFatigueUseCase = new AnalyzeAlertFatigueUseCase(
+  endpointRepository,
+  healthCheckRepository,
+  incidentRepository,
+  alertFatigueService
 );
 
 export const registerEndpointUseCase = new RegisterEndpointUseCase(
