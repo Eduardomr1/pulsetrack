@@ -3,7 +3,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black.svg?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![Drizzle ORM](https://img.shields.io/badge/Drizzle_ORM-SQLite-orange.svg?logo=sqlite&logoColor=white)](https://orm.drizzle.team/)
-[![Vitest](https://img.shields.io/badge/Vitest-296_tests_passed-green.svg?logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Vitest](https://img.shields.io/badge/Vitest-314_tests_passed-green.svg?logo=vitest&logoColor=white)](https://vitest.dev/)
 [![Playwright](https://img.shields.io/badge/Playwright-E2E_%26_A11y-45ba4b.svg?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![WCAG 2.1 AA](https://img.shields.io/badge/A11y-WCAG_2.1_AA_Compliant-blueviolet.svg)](https://www.w3.org/WAI/WCAG21/quickref/)
 
@@ -20,18 +20,18 @@ graph TD
     subgraph Presentation ["Outer Layers: Presentation & API"]
         UI[Next.js 15 App Router & Dashboard]
         Components[Animated Badges & SVG Latency Sparklines]
-        API[REST API /api/topology, /api/incidents/correlate, /api/endpoints/:id/multi-region, /api/endpoints/:id/sla-report, /api/endpoints/:id/anomalies, /api/endpoints/:id/canary-gate, /api/endpoints/:id/capacity-forecast, /api/endpoints/:id/alert-fatigue, /api/maintenance & SSE]
+        API[REST API /api/topology, /api/incidents/correlate, /api/endpoints/:id/multi-region, /api/endpoints/:id/sla-report, /api/endpoints/:id/anomalies, /api/endpoints/:id/canary-gate, /api/endpoints/:id/capacity-forecast, /api/endpoints/:id/alert-fatigue, /api/endpoints/:id/probe-schedule, /api/maintenance & SSE]
     end
 
     subgraph UseCases ["Use Cases (Application)"]
         ProbeUseCase[ExecuteProbeUseCase & ScheduleMaintenanceWindowUseCase]
         TopologyUseCase[ManageServiceTopologyUseCase & CorrelateActiveIncidentsUseCase]
-        ReliabilityUseCase[AnalyzeEndpointReliability, AnalyzeAlertFatigue, ForecastEndpointCapacity, EvaluateEndpointSloBurn, GenerateSlaScorecard, DetectLatencyAnomalies, EvaluateCanaryRelease & EvaluateEscalationPolicy]
+        ReliabilityUseCase[AnalyzeEndpointReliability, AnalyzeAlertFatigue, ComputeProbeSchedule, ForecastEndpointCapacity, EvaluateEndpointSloBurn, GenerateSlaScorecard, DetectLatencyAnomalies, EvaluateCanaryRelease & EvaluateEscalationPolicy]
     end
 
     subgraph Domain ["Domain Core"]
         Entities[Endpoint, HealthCheck, Incident, ServiceDependency, MaintenanceWindow]
-        Services[TopologyService, IncidentCorrelationService, EscalationPolicyService, CanaryReleaseGateService, CapacityForecastService, AlertFatigueService, MultiRegionQuorum, CircuitBreakerService, SlaExecutiveReport, LatencyAnomalyService, MaintenanceAdvisor, SLO]
+        Services[TopologyService, IncidentCorrelationService, EscalationPolicyService, CanaryReleaseGateService, CapacityForecastService, AlertFatigueService, ProbeBudgetSchedulerService, MultiRegionQuorum, CircuitBreakerService, SlaExecutiveReport, LatencyAnomalyService, MaintenanceAdvisor, SLO]
         DomainPorts[IEndpointRepository, IServiceDependencyRepository, IProberEngine, INotifierPort]
     end
 
@@ -101,6 +101,7 @@ PulseTrack incorporates advanced Site Reliability Engineering (SRE) capabilities
 - **Canary Rollout & SLO Release Gate (`POST /api/endpoints/[id]/canary-gate`):** `CanaryReleaseGateService` and `EvaluateCanaryReleaseUseCase` evaluate candidate release telemetry (from persisted probe windows or inline CI samples) against historical baselines across error-rate delta and failure ceilings, `p95`/`p99` tail latency regression ratios (with `LatencyAnomalyService` corroboration), open `CRITICAL`/`WARNING` incident freezes, active maintenance window suppression, and `SloCalculatorService` error-budget guards, producing a weighted Canary Health Score (`0–100`), a deterministic `PROMOTE | HOLD | ROLLBACK` verdict, and structured audit reasons.
 - **Capacity Headroom & SLO Exhaustion Forecast Engine (`GET /api/endpoints/[id]/capacity-forecast`):** `CapacityForecastService` and `ForecastEndpointCapacityUseCase` aggregate historical probe telemetry into fixed time buckets (mean, `p95`, error rate), run Ordinary Least Squares (OLS) linear regression (`slopePerHour`, `rSquared`, `improving | stable | degrading`), project `p95` latency and error rates across configurable horizons, compute `hoursToLatencySaturation`, `latencyHeadroomRatio`, and `hoursToBudgetExhaustion`, classify risk (`healthy | watch | warning | critical`), and return prioritized SRE capacity recommendations.
 - **Alert Noise & Fatigue Auditor (`GET /api/endpoints/[id]/alert-fatigue`):** `AlertFatigueService` and `AnalyzeAlertFatigueUseCase` audit endpoint probe history and incident records over configurable lookback windows (`windowHours`, default `168`h / 7 days) across four SRE noise dimensions: sliding-window UP↔DOWN flapping (`flapWindowMinutes`, `flappingIndex`, disjoint episode tracking), short-lived transient self-healing incident ratio (`transientThresholdSeconds`, unacknowledged auto-resolutions), alert storm / burst clustering (`burstWindowMinutes`, `stormClusterCount`, `maxBurstSize`), and off-hours / night-page burden (configurable quiet hours & timezone offset, default `22:00`–`07:00` UTC), producing a `0–100` Composite Fatigue Score, status tier (`healthy | elevated | fatigued | burnout_risk`), and prioritized remediation settings (`minConsecutiveFailures`, `cooldownSeconds`, deduplication windows, flapping suppression, quiet-hours routing).
+- **Dynamic Probe Jitter & Rate-Budget Optimizer (`GET /api/endpoints/[id]/probe-schedule`):** `ProbeBudgetSchedulerService` and `ComputeProbeScheduleUseCase` compute deterministic stratified multi-region / multi-shard jitter dispersion and co-hosted endpoint phase staggering to eliminate thundering-herd probe spikes, enforce per-host RPS and hourly probe rate-budget caps (`maxHostRps`, `maxHostProbesPerHour`) via priority-weighted water-filling clamping, dynamically tighten cadence under open incidents (`INCIDENT_TIGHTENED`) or accelerated SLO burn-rate alerts (`BURN_RATE_TIGHTENED`), apply backoff relaxation under `OPEN` circuit breakers (`CIRCUIT_OPEN_BACKOFF`) or maintenance suppression (`MAINTENANCE_BACKOFF`), and report quantitative burst-reduction and inter-probe gap metrics.
 
 ---
 
@@ -143,13 +144,13 @@ npm run dev
 
 | Layer | Files / Modules | Tests | Status |
 |---|---|---|---|
-| **Domain & SRE Services** | `Endpoint`, `ServiceDependency`, `AlertFatigueService`, `CapacityForecastService`, `EscalationPolicyService`, `CanaryReleaseGateService`, `EndpointCircuitBreakerService`, `SlaExecutiveReportService`, `LatencyAnomalyService`, `IncidentCorrelationService`, `MultiRegionQuorumService`, `MaintenanceScheduleAdvisorService`, `TopologyService`, `SLO`, `Latency` | 153 | ✅ 100% |
-| **Application Use Cases** | `ExecuteProbeUseCase`, `AnalyzeAlertFatigueUseCase`, `ForecastEndpointCapacityUseCase`, `EvaluateCanaryReleaseUseCase`, `DetectLatencyAnomaliesUseCase`, `EvaluateEscalationPolicyUseCase`, `GenerateSlaScorecardUseCase`, `ManageServiceTopologyUseCase`, `CorrelateActiveIncidentsUseCase`, `ScheduleMaintenanceWindowUseCase`, `BlastRadius`, `Reliability` | 45 | ✅ 100% |
+| **Domain & SRE Services** | `Endpoint`, `ServiceDependency`, `ProbeBudgetSchedulerService`, `AlertFatigueService`, `CapacityForecastService`, `EscalationPolicyService`, `CanaryReleaseGateService`, `EndpointCircuitBreakerService`, `SlaExecutiveReportService`, `LatencyAnomalyService`, `IncidentCorrelationService`, `MultiRegionQuorumService`, `MaintenanceScheduleAdvisorService`, `TopologyService`, `SLO`, `Latency` | 163 | ✅ 100% |
+| **Application Use Cases** | `ExecuteProbeUseCase`, `ComputeProbeScheduleUseCase`, `AnalyzeAlertFatigueUseCase`, `ForecastEndpointCapacityUseCase`, `EvaluateCanaryReleaseUseCase`, `DetectLatencyAnomaliesUseCase`, `EvaluateEscalationPolicyUseCase`, `GenerateSlaScorecardUseCase`, `ManageServiceTopologyUseCase`, `CorrelateActiveIncidentsUseCase`, `ScheduleMaintenanceWindowUseCase`, `BlastRadius`, `Reliability` | 49 | ✅ 100% |
 | **Infrastructure & DB** | `DrizzleServiceDependencyRepository`, `DrizzleMaintenanceWindowRepository`, `HttpProberEngine`, `retry.util` | 24 | ✅ 100% |
-| **API Routes (Integration)** | `/api/topology`, `/api/incidents/correlate`, `/api/endpoints/[id]/multi-region`, `/api/endpoints/[id]/sla-report`, `/api/endpoints/[id]/anomalies`, `/api/endpoints/[id]/canary-gate`, `/api/endpoints/[id]/capacity-forecast`, `/api/endpoints/[id]/alert-fatigue` | 26 | ✅ 100% |
+| **API Routes (Integration)** | `/api/topology`, `/api/incidents/correlate`, `/api/endpoints/[id]/multi-region`, `/api/endpoints/[id]/sla-report`, `/api/endpoints/[id]/anomalies`, `/api/endpoints/[id]/canary-gate`, `/api/endpoints/[id]/capacity-forecast`, `/api/endpoints/[id]/alert-fatigue`, `/api/endpoints/[id]/probe-schedule` | 30 | ✅ 100% |
 | **View Models** | `register-endpoint-validation`, `sparkline-math`, `status-presentation` | 37 | ✅ 100% |
 | **UI Components** | `<StatusBadge />`, `<LatencySparkline />`, `<ServiceStatusCard />`, `<RegisterEndpointModal />` | 11 | ✅ 100% |
-| **Total** | **PulseTrack Test Suite** | **296 Tests (46 Suites)** | **✅ 100% Passing** |
+| **Total** | **PulseTrack Test Suite** | **314 Tests (49 Suites)** | **✅ 100% Passing** |
 
 ---
 
